@@ -1,0 +1,19 @@
+name: lab5-jenkins
+services:
+  jenkins:
+    build: .
+    environment:
+      JAVA_OPTS: -Xmx1024m
+    ports:
+      - "127.0.0.1:8090:8080"
+    volumes:
+      - jenkins-data:/var/jenkins_home
+
+volumes:
+  jenkins-data:
+    name: lab5_jenkins-data
+
+networks:
+  default:
+    external: true
+    name: lab5

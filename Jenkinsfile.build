@@ -1,0 +1,73 @@
+pipeline {
+    agent any
+    options {
+        skipDefaultCheckout(true)
+        disableConcurrentBuilds()
+        timeout(time: 30, unit: 'MINUTES')
+    }
+    environment {
+        APP_REPOSITORY = 'https://github.com/pashazvrv/design_hw.git'
+        NEXUS_URL = 'http://nexus:8081/repository/lab-app'
+    }
+    stages {
+        stage('Checkout') {
+            steps {
+                deleteDir()
+                git branch: 'lab_5', url: env.APP_REPOSITORY
+            }
+        }
+        stage('Install dependencies') {
+            steps {
+                sh '''
+                    python3 -m venv .venv
+                    .venv/bin/pip install -r requirements.txt -r requirements-dev.txt
+                '''
+            }
+        }
+        stage('Static analysis') {
+            steps {
+                sh '.venv/bin/ruff check app.py tests'
+            }
+        }
+        stage('Tests') {
+            steps {
+                sh '.venv/bin/pytest --junitxml=reports/junit.xml --alluredir=reports/allure-results'
+            }
+            post {
+                always {
+                    junit 'reports/junit.xml'
+                    allure commandline: 'allure2', results: [[path: 'reports/allure-results']]
+                }
+            }
+        }
+        stage('Build') {
+            steps {
+                sh '''
+                    .venv/bin/python -m compileall -q app.py
+                    mkdir -p dist
+                    tar -czf dist/app.tar.gz app.py requirements.txt
+                '''
+            }
+        }
+        stage('Upload to Nexus') {
+            environment {
+                NEXUS_AUTH = credentials('nexus_cred')
+            }
+            steps {
+                sh '''
+                    set +x
+                    curl --fail --silent --show-error --user "$NEXUS_AUTH" \
+                        --upload-file dist/app.tar.gz \
+                        "$NEXUS_URL/$BUILD_NUMBER/app.tar.gz"
+                '''
+            }
+        }
+        stage('Start deploy') {
+            steps {
+                build job: 'lab5-deploy', wait: false, parameters: [
+                    string(name: 'VERSION', value: env.BUILD_NUMBER)
+                ]
+            }
+        }
+    }
+}

@@ -1,0 +1,7 @@
+workflow-aggregator
+pipeline-stage-view
+pipeline-build-step
+git
+credentials-binding
+junit
+allure-jenkins-plugin

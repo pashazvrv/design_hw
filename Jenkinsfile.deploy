@@ -1,0 +1,51 @@
+pipeline {
+    agent any
+    options {
+        skipDefaultCheckout(true)
+        disableConcurrentBuilds()
+        timeout(time: 20, unit: 'MINUTES')
+    }
+    parameters {
+        string(name: 'VERSION', defaultValue: '1', description: 'Номер сборки lab5-build')
+    }
+    environment {
+        APP_REPOSITORY = 'https://github.com/pashazvrv/design_hw.git'
+        NEXUS_URL = 'http://nexus:8081/repository/lab-app'
+    }
+    stages {
+        stage('Checkout') {
+            steps {
+                deleteDir()
+                git branch: 'lab_5', url: env.APP_REPOSITORY
+                script {
+                    if (!(params.VERSION ==~ /[1-9][0-9]*/)) {
+                        error('VERSION должен быть положительным номером сборки')
+                    }
+                }
+            }
+        }
+        stage('Download from Nexus') {
+            environment {
+                NEXUS_AUTH = credentials('nexus_cred')
+            }
+            steps {
+                sh '''
+                    set +x
+                    mkdir -p dist
+                    curl --fail --silent --show-error --user "$NEXUS_AUTH" \
+                        --output dist/app.tar.gz "$NEXUS_URL/$VERSION/app.tar.gz"
+                '''
+            }
+        }
+        stage('Deploy with Ansible') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'deploy-ssh',
+                        usernameVariable: 'SSH_USER', passwordVariable: 'SSH_PASSWORD')]) {
+                    dir('ansible') {
+                        sh 'ansible-playbook -i inventory.ini deploy.yml'
+                    }
+                }
+            }
+        }
+    }
+}
