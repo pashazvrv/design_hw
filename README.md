@@ -1,76 +1,68 @@
-# Jenkins — ветка jenkins
+# Jenkins и все файлы CI/CD — ветка jenkins
 
-В этой ветке только Jenkins: Dockerfile, plugins.txt, compose.yaml и два Jenkinsfile.
-Приложение, тесты, Ansible, Nexus и хост приложения находятся в ветке `lab_5`
-этого же репозитория. Все файлы лежат в корне своих веток.
-
-## Как связаны ветки
+Эта ветка содержит всё, что Jenkins получает из Git: pipeline, код приложения,
+тесты и Ansible. Ветка `lab_5` используется только локально для запуска Nexus,
+app-host и PostgreSQL, а также для материалов сдачи. Jenkins её не скачивает,
+поэтому новые изменения `lab_5` можно отправить в конце работы.
 
 ```text
-Настройка job: ветка jenkins → Jenkinsfile.build / Jenkinsfile.deploy
-                                           ↓ явный git checkout
-                                   ветка lab_5: приложение и Ansible
+Jenkinsfile.build        проверки, сборка архива и публикация в Nexus
+Jenkinsfile.deploy       скачивание архива и вызов Ansible
+app.py                  Flask-приложение из Лабы №2
+requirements.txt        зависимости приложения
+requirements-dev.txt    pytest, Allure и Ruff
+tests/ и pytest.ini     unit-тесты и их настройки
+ansible/                инструкции установки на app-host
+Dockerfile, plugins.txt образ Jenkins с нужными инструментами
+compose.yaml            запуск самого Jenkins
 ```
 
-В настройках обеих jobs выбирается ветка `*/jenkins`. Внутри Jenkinsfile команда
-`git branch: 'lab_5', url: env.APP_REPOSITORY` отдельно скачивает приложение.
-Здесь нельзя заменить её на `checkout scm`: он скачал бы ветку Jenkins.
+## Запуск стенда
 
-## Запуск локального стенда
-
-Сначала обе ветки должны быть закоммичены и отправлены в GitHub:
+В обычном PowerShell:
 
 ```powershell
 cd C:\Users\zvere\design_hw
-git push origin jenkins lab_5
+git push origin jenkins
 git switch jenkins
-```
-
-Если запущен старый объединённый стенд проекта `lab5`, остановить его без удаления
-volume: `docker compose -p lab5 down --remove-orphans`.
-Новые Compose-проекты используют прежние имена volume, поэтому настройки Jenkins,
-Nexus и данные PostgreSQL сохраняются, если эти volume уже существуют.
-
-Создать общую сеть один раз (если уже существует, пропустить ошибку):
-
-```powershell
 docker network create lab5
 docker compose up -d --build
 git switch lab_5
-Copy-Item .env.example .env
-```
-
-В `.env` заменить пароли. Если файл уже есть, не перезаписывать его.
-Затем, оставаясь в ветке `lab_5`:
-
-```powershell
 docker compose up -d --build
 ```
 
-Контейнер Jenkins продолжает работать при переключении локальной ветки:
-исходники Windows к нему не примонтированы. Обе Compose-конфигурации используют
-общую внешнюю сеть `lab5` и разные имена проектов.
+Сеть создаётся один раз; если она уже существует, пропустить ошибку.
+В локальной ветке `lab_5` предварительно создать `.env` из `.env.example`
+и задать пароли (существующий файл не перезаписывать).
+Отправлять ветку `lab_5` в GitHub для работы pipeline не требуется.
+Изменения приложения, тестов, Ansible и Jenkinsfile нужно коммитить и отправлять
+именно из ветки `jenkins`.
+
+Обе Compose-конфигурации используют сеть `lab5`, но разные имена проектов.
+Переключение локальной ветки не останавливает запущенные контейнеры.
 Нужны Docker Desktop с Linux containers, интернет и желательно от 6 ГБ памяти Docker.
+Jenkins: http://localhost:8090, Nexus: http://localhost:8081,
+приложение после деплоя: http://localhost:8082.
 
 ## Настройка Jenkins
 
-Открыть http://localhost:8090. В ветке `jenkins` получить начальный пароль:
+В ветке `jenkins` получить начальный пароль:
 
 ```powershell
 docker compose exec jenkins cat /var/jenkins_home/secrets/initialAdminPassword
 ```
 
-Пройти мастер и создать администратора. Плагины уже перечислены в `plugins.txt`.
+Пройти мастер первого входа. Плагины уже перечислены в `plugins.txt`.
 В **Manage Jenkins → Tools → Allure Commandline installations** добавить:
 Name `allure2`, Home `/opt/allure`, автоматическую установку выключить.
 
-Сначала настроить Nexus по README ветки `lab_5`. Затем в Jenkins создать две
-credentials типа **Username with password**:
+Настроить raw-репозиторий Nexus `lab-app` по README локальной ветки `lab_5`.
+В Jenkins создать credentials типа **Username with password**:
 
 | ID | Username | Password |
 |---|---|---|
-| nexus_cred | admin | Новый пароль Nexus |
-| deploy-ssh | deploy | DEPLOY_PASSWORD из .env ветки lab_5 |
+| nexus_cred | admin | Пароль Nexus после первого входа |
+| deploy-ssh | deploy | DEPLOY_PASSWORD из локального .env |
 
 Создать две job типа **Pipeline**, Definition **Pipeline script from SCM**, SCM **Git**:
 
@@ -80,22 +72,34 @@ credentials типа **Username with password**:
 | Branch Specifier | */jenkins | */jenkins |
 | Script Path | Jenkinsfile.build | Jenkinsfile.deploy |
 
-У deploy job сразу добавить **String Parameter** `VERSION` со значением по умолчанию `1`.
-Создать deploy job раньше первого запуска build job. Для публичного GitHub credentials
-не нужны. Для приватного репозитория добавить GitHub credentials также в явный шаг
-`git` обоих Jenkinsfile через `credentialsId`.
-Если jobs уже настроены, изменить ветку, Script Path и оставить только параметр VERSION.
+У deploy job сразу добавить **String Parameter** `VERSION` со значением `1`.
+Создать deploy job раньше первого запуска build job.
+Для публичного GitHub credentials не нужны; для приватного выбрать их в настройках SCM.
 
-Нажать **Build Now** у `lab5-build`. Она проверит приложение, загрузит
-`<номер сборки>/app.tar.gz` в Nexus и поставит `lab5-deploy` в очередь с `VERSION`.
-`wait: false`: build не ждёт деплоя, поэтому проверять успех обеих jobs.
-Сбой Ruff или pytest останавливает публикацию и деплой. В build доступны JUnit и Allure.
+## Как выполняются jobs
 
-## Проверка и остановка
+Обе job выполняют `checkout scm`: получают **только ветку jenkins**, указанную в UI.
+Build job запускает Ruff и pytest, публикует JUnit/Allure, создаёт архив app.py
+и requirements.txt, отправляет его в Nexus: `<номер сборки>/app.tar.gz`.
+При ошибке анализа или тестов публикация и запуск деплоя не выполняются.
 
-Локально проверены тесты приложения, Ruff, оба Compose-файла и упаковка архива.
-Полный pipeline, Nexus и SSH-деплой ещё не запускались агентом: Docker API блокируется
-песочницей. Реальные скриншоты успешных jobs предстоит получить на рабочем стенде.
+После публикации build job ставит `lab5-deploy` в очередь с параметром VERSION.
+Deploy job скачивает архив и запускает Ansible из этой же ветки `jenkins`.
+Ansible по SSH устанавливает приложение на app-host и проверяет /health и /.
+Зависимости приложения скачиваются с PyPI. Отдельная ветка с исходниками не нужна.
+Build не ждёт деплоя (`wait: false`), поэтому смотреть результат обеих jobs.
 
-Остановить Jenkins: в ветке `jenkins` выполнить `docker compose stop`.
-Приложение/Nexus/БД останавливаются отдельной командой из ветки `lab_5`.
+Нажать **Build Now** у `lab5-build`. Для ручного повторного деплоя:
+**lab5-deploy → Build with Parameters → VERSION**, указать номер сборки из Nexus.
+Проверка с компьютера: `curl.exe -f http://localhost:8082/health` и
+`curl.exe -f http://localhost:8082/` — ожидается ok и растущий Visits: N.
+
+## Локальная проверка
+
+Установить requirements.txt и requirements-dev.txt в Python virtualenv,
+выполнить `pytest` и `ruff check app.py tests`. Четыре unit-теста прошли,
+Allure results и JUnit сформированы, Ruff и оба Compose-файла проверены.
+Полный Jenkins/Nexus/SSH-деплой пока не подтверждён: агенту недоступен Docker API.
+
+Остановка Jenkins: из этой ветки `docker compose stop`.
+Остальной стенд останавливается отдельной командой из локальной ветки `lab_5`.

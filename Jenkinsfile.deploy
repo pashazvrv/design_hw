@@ -9,14 +9,13 @@ pipeline {
         string(name: 'VERSION', defaultValue: '1', description: 'Номер сборки lab5-build')
     }
     environment {
-        APP_REPOSITORY = 'https://github.com/pashazvrv/design_hw.git'
         NEXUS_URL = 'http://nexus:8081/repository/lab-app'
     }
     stages {
         stage('Checkout') {
             steps {
                 deleteDir()
-                git branch: 'lab_5', url: env.APP_REPOSITORY
+                checkout scm
                 script {
                     if (!(params.VERSION ==~ /[1-9][0-9]*/)) {
                         error('VERSION должен быть положительным номером сборки')
