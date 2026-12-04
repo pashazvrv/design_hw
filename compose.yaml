@@ -1,5 +1,14 @@
 name: lab5-app
 services:
+  jenkins:
+    build: ./jenkins
+    environment:
+      JAVA_OPTS: -Xmx1024m
+    ports:
+      - "127.0.0.1:8090:8080"
+    volumes:
+      - jenkins-data:/var/jenkins_home
+
   nexus:
     image: sonatype/nexus3:latest
     environment:
@@ -38,12 +47,9 @@ services:
       retries: 20
 
 volumes:
+  jenkins-data:
+    name: lab5_jenkins-data
   nexus-data:
     name: lab5_nexus-data
   pgdata:
     name: lab5_pgdata
-
-networks:
-  default:
-    external: true
-    name: lab5
