@@ -1,0 +1,55 @@
+name: lab5-app
+services:
+  jenkins:
+    build: ./jenkins
+    environment:
+      JAVA_OPTS: -Xmx1024m
+    ports:
+      - "127.0.0.1:8090:8080"
+    volumes:
+      - jenkins-data:/var/jenkins_home
+
+  nexus:
+    image: sonatype/nexus3:latest
+    environment:
+      INSTALL4J_ADD_VM_PARAMS: -Xms512m -Xmx1536m -XX:MaxDirectMemorySize=512m
+    ports:
+      - "127.0.0.1:8081:8081"
+    volumes:
+      - nexus-data:/nexus-data
+
+  app-host:
+    build: ./host
+    environment:
+      DEPLOY_PASSWORD: ${DEPLOY_PASSWORD:?Create .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Create .env}
+      POSTGRES_USER: appuser
+      POSTGRES_DB: appdb
+      DB_HOST: db
+    ports:
+      - "127.0.0.1:8082:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16.15-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Create .env}
+      POSTGRES_USER: appuser
+      POSTGRES_DB: appdb
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  jenkins-data:
+    name: lab5_jenkins-data
+  nexus-data:
+    name: lab5_nexus-data
+  pgdata:
+    name: lab5_pgdata
