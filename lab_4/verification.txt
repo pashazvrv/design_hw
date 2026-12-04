@@ -1,0 +1,14 @@
+NAME                         READY   STATUS    RESTARTS   AGE
+pod/app-59bf99d7d5-628sq     1/1     Running   0          3m11s
+pod/db-5666f6488d-t422k      1/1     Running   0          56s
+pod/nginx-7fdb56b668-jcfvb   1/1     Running   0          3m11s
+
+NAME            TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)    AGE
+service/app     ClusterIP   10.100.149.243   <none>        8080/TCP   3m11s
+service/db      ClusterIP   10.105.41.4      <none>        5432/TCP   3m12s
+service/nginx   ClusterIP   10.108.213.217   <none>        80/TCP     3m11s
+
+NAME                           STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+persistentvolumeclaim/pgdata   Bound    pvc-ff61628d-92f0-4d67-818d-797bf673fe59   1Gi        RWO            standard       <unset>                 3m12s
+ok
+Visits: 4
